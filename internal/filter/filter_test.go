@@ -395,6 +395,20 @@ func TestSortMemoryBudgetBoundsAggregateParallelSortMemory(t *testing.T) {
 	}
 }
 
+func TestInputSortRunsShareSampleBudget(t *testing.T) {
+	const budget = int64(4 << 30)
+	for _, samples := range []int{1, 3, 8} {
+		perSample := sortMemoryLimitForWorkers(samples, budget)
+		limit := inputSortRunLimit(perSample)
+		if want := budget / int64(samples*2*5); limit != want {
+			t.Errorf("%d samples: run limit = %d, want %d", samples, limit, want)
+		}
+	}
+	if limit := inputSortRunLimit(1); limit != 1 {
+		t.Errorf("small budget selects run limit %d, want 1", limit)
+	}
+}
+
 func TestSortMemoryCustomBudgetRaisesPerWorkerLimit(t *testing.T) {
 	const customBudget = int64(8 << 30) // 8 GiB
 	workerCount := effectiveFilterWorkerCount(4, customBudget)

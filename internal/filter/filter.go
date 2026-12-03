@@ -251,16 +251,17 @@ func filterWithReferenceReaders(
 	graftNameSortedPath := filepath.Join(temporaryDirectory, "graft.queryname.bam")
 	hostNameSortedPath := filepath.Join(temporaryDirectory, "host.queryname.bam")
 
+	inputRunLimit := inputSortRunLimit(sortMemoryLimitBytes)
 	var sortWaitGroup sync.WaitGroup
 	var graftSortErr, hostSortErr error
 	sortWaitGroup.Add(2)
 	go func() {
 		defer sortWaitGroup.Done()
-		graftSortErr = sortInputByReadName(sample.GraftPath, graftNameSortedPath, temporaryDirectory, sortMemoryLimitBytes)
+		graftSortErr = sortInputByReadName(sample.GraftPath, graftNameSortedPath, temporaryDirectory, inputRunLimit)
 	}()
 	go func() {
 		defer sortWaitGroup.Done()
-		hostSortErr = sortInputByReadName(sample.HostPath, hostNameSortedPath, temporaryDirectory, sortMemoryLimitBytes)
+		hostSortErr = sortInputByReadName(sample.HostPath, hostNameSortedPath, temporaryDirectory, inputRunLimit)
 	}()
 	sortWaitGroup.Wait()
 
@@ -379,6 +380,14 @@ func filterWithReferenceReaders(
 	}
 
 	return result
+}
+
+// Both input sorts retain decoded records concurrently. The native run-size
+// estimate excludes transient allocations and GC headroom.
+func inputSortRunLimit(sampleBudget int64) int64 {
+	const inputSorts = 2
+	const residentToEstimatedBytes = 5
+	return max(1, sampleBudget/inputSorts/residentToEstimatedBytes)
 }
 
 func sortInputByReadName(inputPath, outputPath, temporaryDirectory string, memoryLimitBytes int64) error {
